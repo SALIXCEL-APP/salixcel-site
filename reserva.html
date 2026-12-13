@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reservar cita — SALIXCEL</title>
+<style>
+:root{--accent:#6B2FB3;--bg:#FAFAF6;--card:#fff;--line:#EAE7DD;--muted:#8A887F;--ink:#1C1C1A;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,sans-serif}
+header{background:var(--accent);color:#fff;padding:22px 16px;text-align:center}
+header .logo{width:60px;height:60px;border-radius:16px;object-fit:cover;margin:0 auto 10px;display:block;background:rgba(255,255,255,.2)}
+header h1{margin:0;font-size:20px}
+header p{margin:4px 0 0;font-size:12px;opacity:.85}
+.wrap{max-width:480px;margin:0 auto;padding:16px;padding-bottom:40px}
+.step-label{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:22px 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:8px}
+.svc{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin-bottom:8px;cursor:pointer;transition:border-color .15s}
+.svc.sel{border-color:var(--accent);border-width:2px;padding:12px 13px}
+.svc b{font-size:14.5px;display:block}
+.svc span{font-size:13px;color:var(--muted)}
+.svc .chk{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px}
+.svc.sel .chk{background:var(--accent);border-color:var(--accent)}
+.days{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px;-webkit-overflow-scrolling:touch}
+.day{flex:0 0 auto;min-width:62px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 6px;cursor:pointer}
+.day.sel{background:var(--accent);border-color:var(--accent);color:#fff}
+.day .dow{font-size:11px;text-transform:uppercase;letter-spacing:.03em;opacity:.8}
+.day .num{font-size:19px;font-weight:700;margin-top:2px}
+.day .mon{font-size:10.5px;opacity:.7}
+.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.slot{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 6px;text-align:center;font-size:14px;font-weight:600;cursor:pointer}
+.slot.sel{background:var(--accent);border-color:var(--accent);color:#fff}
+.slot.taken{opacity:.35;text-decoration:line-through;cursor:not-allowed;font-weight:400}
+input,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;margin-bottom:12px;font:inherit;background:#fff}
+.primary{width:100%;background:var(--accent);color:#fff;padding:14px;font-weight:600;font-size:15px;border:0;border-radius:12px;cursor:pointer}
+.primary:disabled{opacity:.5;cursor:not-allowed}
+.ghost{width:100%;background:transparent;color:var(--muted);border:0;padding:11px;font:inherit;cursor:pointer;margin-top:4px}
+.empty{text-align:center;padding:36px 16px;color:var(--muted);font-size:14px}
+.note{background:#FDF3E7;border-radius:12px;color:#8A5A22;font-size:12.5px;line-height:1.5;padding:12px 14px;margin-bottom:10px}
+.err-box{padding:14px;background:#FBEEE8;border-radius:12px;color:#B23A22;font-size:13px;white-space:pre-wrap;word-break:break-word}
+.summary{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px;font-size:14px;line-height:1.7}
+.summary .k{color:var(--muted)}
+.ok-box{text-align:center;padding:30px 16px}
+.ok-box .ok{width:60px;height:60px;border-radius:50%;background:#E4F1EA;color:#3F7D5C;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;font-size:30px}
+.ok-box .pend{background:#FDF3E7;color:#8A5A22}
+.powered{display:block;text-align:center;padding:16px;font-size:11.5px;color:var(--muted);text-decoration:none}
+.powered span{color:var(--accent);font-weight:600}
+</style>
+</head>
+<body>
+<header>
+  <img id="logo" class="logo" alt="" style="display:none">
+  <h1 id="bizName">Reservar cita</h1>
+  <p id="bizSub">Elige tu servicio, día y hora</p>
+</header>
+<div class="wrap"><div id="app"><div class="empty">Cargando…</div></div></div>
+<a class="powered" href="https://salixcel-app.github.io/salixcel-site/" target="_blank" rel="noopener">Reservas con <span>SALIXCEL</span></a>
+<script>
+(function () {
+  "use strict";
+
+  var SUPABASE_URL = "https://xvhpibmsxrkwwjuwpohn.supabase.co";
+  var SUPABASE_ANON_KEY = "sb_publishable_qGmWVu_eZfppcZMIT2lJTQ_zmT7yRRD";
+
+  var DOW = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+  var MON = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+
+  window.onerror = function (msg) {
+    var app = document.getElementById("app");
+    if (app) app.innerHTML = '<div class="err-box"><b>Algo salió mal</b><br>' + String(msg) + "</div>";
+  };
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function el(id) { return document.getElementById(id); }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+
+  function getSlug() {
+    var p = new URLSearchParams(window.location.search);
+    return (p.get("t") || p.get("tienda") || p.get("r") || "").trim();
+  }
+
+  function money(n) {
+    var cur = (B && B.currency) || "$";
+    return cur + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function rpc(name, body) {
+    return fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: "Bearer " + SUPABASE_ANON_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(body || {})
+    }).then(function (r) {
+      return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; });
+    });
+  }
+
+  var B = null;           // datos del negocio + ajustes
+  var slug = getSlug();
+  var sel = { service: null, day: null, slot: null }; // service={id,name,price}, day=Date(00:00 local), slot=Date
+  var busyCache = {};     // key=YYYY-MM-DD -> [{start:Date,end:Date}]
+  var slotNotice = "";    // aviso a mostrar sobre los horarios (ej: "ya tomaron esa hora")
+
+  function showMsg(msg) { el("app").innerHTML = '<div class="empty">' + esc(msg) + "</div>"; }
+
+  if (!slug) {
+    showMsg("Falta el enlace completo. Pide a quien te lo compartió el enlace entero para reservar.");
+    return;
+  }
+
+  rpc("get_public_booking", { business_slug: slug }).then(function (res) {
+    if (!res.ok) { showMsg("No se pudo cargar. Revisa tu conexión e intenta de nuevo."); return; }
+    B = res.body;
+    if (!B) { showMsg("No encontramos este negocio. Puede que el enlace esté mal escrito."); return; }
+
+    if (B.accent_color) {
+      document.documentElement.style.setProperty("--accent", B.accent_color);
+    }
+    document.title = (B.name || "Reservar") + " — Reservar cita";
+    el("bizName").textContent = B.name || "Reservar cita";
+    if (B.logo) { var lg = el("logo"); lg.src = B.logo; lg.style.display = "block"; }
+
+    if (!B.booking_enabled) {
+      el("bizSub").textContent = "";
+      showMsg("Este negocio todavía no tiene activadas las reservas en línea. Contáctalo directamente para agendar tu cita.");
+      return;
+    }
+    renderFlow();
+  }).catch(function () {
+    showMsg("No se pudo cargar. Revisa tu conexión e intenta de nuevo.");
+  });
+
+  // ---- horarios ----------------------------------------------------------
+  function hoursForDay(date) {
+    var h = (B.booking_hours || {})[String(date.getDay())];
+    return Array.isArray(h) ? h : [];
+  }
+
+  function openDays() {
+    var out = [];
+    var maxDays = Math.max(1, Math.min(120, B.booking_max_days || 30));
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    for (var i = 0; i <= maxDays; i++) {
+      var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+      if (hoursForDay(d).length) out.push(d);
+    }
+    return out;
+  }
+
+  function parseHM(date, hm) {
+    var parts = String(hm).split(":");
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate(),
+      parseInt(parts[0], 10) || 0, parseInt(parts[1], 10) || 0, 0, 0);
+  }
+
+  function slotDuration() {
+    if (sel.service && sel.service.duration) return sel.service.duration;
+    return Math.max(5, B.booking_slot_min || 30);
+  }
+
+  // genera horarios candidatos del día y marca ocupados
+  function buildSlots(date, busy) {
+    var dur = slotDuration();
+    var step = Math.max(5, B.booking_slot_min || 30);
+    var now = new Date();
+    var earliest = new Date(now.getTime() + (B.booking_lead_hours || 0) * 3600000);
+    var ranges = hoursForDay(date);
+    var slots = [];
+    ranges.forEach(function (rg) {
+      var start = parseHM(date, rg.start);
+      var end = parseHM(date, rg.end);
+      for (var t = new Date(start); t.getTime() + dur * 60000 <= end.getTime() + 1; t = new Date(t.getTime() + step * 60000)) {
+        var s = new Date(t);
+        var e = new Date(s.getTime() + dur * 60000);
+        if (s < earliest) continue;
+        var taken = busy.some(function (b) { return s < b.end && e > b.start; });
+        slots.push({ start: s, taken: taken });
+      }
+    });
+    return slots;
+  }
+
+  // ---- render ------------------------------------------------------------
+  function renderFlow() {
+    var html = "";
+
+    // Paso 1: servicio (opcional si no hay productos)
+    var services = B.services || [];
+    if (services.length) {
+      html += '<div class="step-label">1 · Elige el servicio</div>';
+      services.forEach(function (s, i) {
+        var on = sel.service && sel.service.id === s.id;
+        html += '<div class="svc' + (on ? " sel" : "") + '" data-svc="' + i + '">'
+          + '<div><b>' + esc(s.name) + "</b><span>" + money(s.price) + "</span></div>"
+          + '<div class="chk">' + (on ? "✓" : "") + "</div></div>";
+      });
+    } else {
+      if (!sel.service) sel.service = { id: "", name: "Cita", price: null };
+    }
+
+    // Paso 2: día
+    var showDay = services.length ? !!sel.service : true;
+    if (showDay) {
+      var days = openDays();
+      var stepNum = services.length ? "2" : "1";
+      html += '<div class="step-label">' + stepNum + ' · Elige el día</div>';
+      if (!days.length) {
+        html += '<div class="empty">El negocio aún no publicó sus horarios de atención.</div>';
+      } else {
+        html += '<div class="days">';
+        days.forEach(function (d, i) {
+          var on = sel.day && sameDay(sel.day, d);
+          html += '<div class="day' + (on ? " sel" : "") + '" data-day="' + i + '">'
+            + '<div class="dow">' + DOW[d.getDay()] + "</div>"
+            + '<div class="num">' + d.getDate() + "</div>"
+            + '<div class="mon">' + MON[d.getMonth()] + "</div></div>";
+        });
+        html += "</div>";
+        window.__days = days;
+      }
+    }
+
+    // Paso 3: hora
+    if (sel.day) {
+      var stepNum2 = services.length ? "3" : "2";
+      html += '<div class="step-label">' + stepNum2 + ' · Elige la hora</div>';
+      html += '<div id="slotWrap"><div class="empty">Buscando horarios libres…</div></div>';
+    }
+
+    el("app").innerHTML = html;
+    bindFlow();
+    if (sel.day) loadSlots(sel.day);
+  }
+
+  function sameDay(a, b) {
+    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  }
+
+  function bindFlow() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-svc]"), function (node) {
+      node.onclick = function () {
+        var s = (B.services || [])[parseInt(node.getAttribute("data-svc"), 10)];
+        sel.service = { id: s.id, name: s.name, price: s.price };
+        sel.slot = null;
+        renderFlow();
+      };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-day]"), function (node) {
+      node.onclick = function () {
+        sel.day = window.__days[parseInt(node.getAttribute("data-day"), 10)];
+        sel.slot = null;
+        renderFlow();
+      };
+    });
+  }
+
+  function dayKey(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+
+  function loadSlots(day) {
+    var key = dayKey(day);
+    var from = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, 0, 0);
+    var to = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1, 0, 0, 0);
+    var done = function (busy) {
+      busyCache[key] = busy;
+      renderSlots(day, buildSlots(day, busy));
+    };
+    if (busyCache[key]) { done(busyCache[key]); return; }
+    rpc("get_busy_slots", { business_slug: slug, from_ts: from.toISOString(), to_ts: to.toISOString() })
+      .then(function (res) {
+        var busy = [];
+        if (res.ok && Array.isArray(res.body)) {
+          busy = res.body.map(function (r) {
+            var st = new Date(r.starts_at);
+            return { start: st, end: new Date(st.getTime() + (r.duration_min || 30) * 60000) };
+          });
+        }
+        done(busy);
+      }).catch(function () { done([]); });
+  }
+
+  function renderSlots(day, slots) {
+    var wrap = el("slotWrap");
+    if (!wrap) return;
+    var notice = slotNotice ? '<div class="err-box" style="margin-bottom:10px">' + esc(slotNotice) + "</div>" : "";
+    slotNotice = "";
+    if (!slots.length) {
+      wrap.innerHTML = notice + '<div class="empty">No quedan horarios libres este día. Prueba con otro.</div>';
+      return;
+    }
+    var html = notice + '<div class="slots">';
+    slots.forEach(function (s, i) {
+      var label = pad(s.start.getHours()) + ":" + pad(s.start.getMinutes());
+      if (s.taken) {
+        html += '<div class="slot taken">' + label + "</div>";
+      } else {
+        var on = sel.slot && sel.slot.getTime() === s.start.getTime();
+        html += '<div class="slot' + (on ? " sel" : "") + '" data-slot="' + i + '">' + label + "</div>";
+      }
+    });
+    html += "</div>";
+    html += '<div id="bookWrap"></div>';
+    wrap.innerHTML = html;
+    window.__slots = slots;
+    Array.prototype.forEach.call(wrap.querySelectorAll("[data-slot]"), function (node) {
+      node.onclick = function () {
+        sel.slot = window.__slots[parseInt(node.getAttribute("data-slot"), 10)].start;
+        Array.prototype.forEach.call(wrap.querySelectorAll(".slot"), function (n) { n.classList.remove("sel"); });
+        node.classList.add("sel");
+        renderBookForm();
+      };
+    });
+    if (sel.slot) renderBookForm();
+  }
+
+  function renderBookForm() {
+    var w = el("bookWrap");
+    if (!w) return;
+    var when = DOW[sel.day.getDay()] + " " + sel.day.getDate() + " " + MON[sel.day.getMonth()]
+      + " · " + pad(sel.slot.getHours()) + ":" + pad(sel.slot.getMinutes());
+    var svcLine = sel.service && sel.service.name
+      ? '<div><span class="k">Servicio:</span> ' + esc(sel.service.name)
+        + (sel.service.price != null ? " · " + money(sel.service.price) : "") + "</div>"
+      : "";
+    var manual = !B.booking_auto_confirm;
+    w.innerHTML =
+      '<div class="step-label" style="margin-top:20px">Tus datos</div>'
+      + '<div class="summary">' + svcLine + '<div><span class="k">Cuándo:</span> ' + esc(when) + "</div></div>"
+      + (manual ? '<div class="note">El negocio revisará tu solicitud y te confirmará la cita. El horario queda apartado mientras tanto.</div>' : "")
+      + '<input id="cName" placeholder="Tu nombre" autocomplete="name">'
+      + '<input id="cPhone" type="tel" placeholder="Tu WhatsApp / teléfono" autocomplete="tel">'
+      + '<textarea id="cNote" rows="2" placeholder="Nota para el negocio (opcional)"></textarea>'
+      + '<button class="primary" id="btnBook">' + (manual ? "Solicitar cita" : "Reservar cita") + "</button>"
+      + '<div id="bookErr"></div>';
+    el("btnBook").onclick = submitBooking;
+    el("bookWrap").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function submitBooking() {
+    var name = el("cName").value.trim();
+    var phone = el("cPhone").value.trim();
+    var note = el("cNote").value.trim();
+    var errBox = el("bookErr");
+    errBox.innerHTML = "";
+    if (!name) { errBox.innerHTML = '<div class="err-box">Escribe tu nombre.</div>'; return; }
+    if (!phone) { errBox.innerHTML = '<div class="err-box">Escribe tu WhatsApp o teléfono, es necesario para confirmarte.</div>'; return; }
+
+    var btn = el("btnBook");
+    btn.disabled = true; btn.textContent = "Enviando…";
+
+    rpc("create_reservation", {
+      business_slug: slug,
+      p_service: sel.service ? sel.service.name : null,
+      p_service_id: sel.service ? sel.service.id : null,
+      p_price: sel.service ? sel.service.price : null,
+      p_starts_at: sel.slot.toISOString(),
+      p_duration_min: slotDuration(),
+      p_client_name: name,
+      p_client_phone: phone,
+      p_note: note
+    }).then(function (res) {
+      var r = res.body;
+      if (res.ok && r && r.ok) {
+        showResult(r.status, name, phone, note);
+      } else {
+        var reason = (r && r.reason) || "error";
+        if (reason === "taken") {
+          sel.slot = null;
+          slotNotice = "Justo acaban de tomar ese horario. Elige otra hora, por favor.";
+          delete busyCache[dayKey(sel.day)];
+          loadSlots(sel.day);
+        } else if (reason === "disabled") {
+          showMsg("Este negocio desactivó las reservas en línea. Contáctalo directamente.");
+        } else {
+          btn.disabled = false; btn.textContent = "Reservar cita";
+          errBox.innerHTML = '<div class="err-box">No se pudo registrar la reserva. Intenta de nuevo o contacta al negocio.</div>';
+        }
+      }
+    }).catch(function () {
+      btn.disabled = false; btn.textContent = "Reservar cita";
+      errBox.innerHTML = '<div class="err-box">Sin conexión. Intenta de nuevo.</div>';
+    });
+  }
+
+  function showResult(status, name, phone, note) {
+    var when = DOW[sel.day.getDay()] + " " + sel.day.getDate() + " " + MON[sel.day.getMonth()]
+      + " a las " + pad(sel.slot.getHours()) + ":" + pad(sel.slot.getMinutes());
+    var confirmed = status === "confirmed";
+    var title = confirmed ? "¡Cita reservada!" : "¡Solicitud enviada!";
+    var sub = confirmed
+      ? (B.name || "El negocio") + " te espera el " + when + "."
+      : (B.name || "El negocio") + " revisará tu solicitud para el " + when + " y te confirmará.";
+
+    // mensaje opcional por WhatsApp al negocio
+    var sellerPhone = ((B.social && B.social.whatsapp) || "").replace(/\D/g, "");
+    var waBtn = "";
+    if (sellerPhone) {
+      var text = (confirmed ? "Reservé una cita" : "Solicité una cita") + " con " + (B.name || "ustedes") + ":\n"
+        + (sel.service && sel.service.name ? "Servicio: " + sel.service.name + "\n" : "")
+        + "Cuándo: " + when + "\nNombre: " + name + (phone ? "\nTel: " + phone : "") + (note ? "\nNota: " + note : "");
+      waBtn = '<a class="primary" style="display:block;text-decoration:none;max-width:260px;margin:0 auto;box-sizing:border-box" '
+        + 'href="https://wa.me/' + sellerPhone + "?text=" + encodeURIComponent(text) + '" target="_blank" rel="noopener">Avisar por WhatsApp</a>';
+    }
+
+    el("app").innerHTML =
+      '<div class="ok-box"><div class="ok' + (confirmed ? "" : " pend") + '">' + (confirmed ? "✓" : "🕑") + "</div>"
+      + '<p style="font-weight:700;font-size:17px;margin:0 0 6px">' + esc(title) + "</p>"
+      + '<p style="color:var(--muted);font-size:14px;margin:0 0 20px">' + esc(sub) + "</p>"
+      + waBtn
+      + '<button class="ghost" onclick="location.reload()" style="margin-top:14px">Reservar otra cita</button></div>';
+  }
+})();
+</script>
+</body>
+</html>
